@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Webklient formuláře a SMTP
  * Description:       Formuláře pro WordPress jako plnohodnotná náhrada komerčních formulářových pluginů. Builder s podmíněnou logikou, vícekrokovými formuláři a ceníkovými volbami, záznamy odeslání s exportem do CSV a XLSX, grafická HTML notifikace a automatická odpověď, texty formuláře v češtině, slovenštině, angličtině a němčině, vlastní SMTP odesílání s logem pošty, ochrana Turnstile, kontrolní otázkou a honeypotem, našeptávání adres s ověřením v RÚIAN, doplnění firmy z ARESu, webhook do CRM a import z WPForms včetně odeslaných záznamů.
- * Version:           2.8.0
+ * Version:           2.8.1
  * Plugin URI:        https://github.com/mediatoring/webklient-forms
  * Author:            Webklient.cz
  * Author URI:        https://www.webklient.cz
@@ -6087,13 +6087,35 @@ step();});})();</script></div>';
 		return array( wkf_t( 'ref_internal' ) => $referer );
 	}
 
+
+	/**
+	 * Zdroj návštěvy ukládá journey.js v ustálených českých výrazech
+	 * („přímý vstup", „… / vyhledávání"); do e-mailu se převedou do jazyka formuláře.
+	 */
+	private function localize_source( $source ) {
+		$source = (string) $source;
+		if ( 'přímý vstup' === $source ) {
+			return wkf_t( 'src_direct' );
+		}
+		$map = array(
+			' / vyhledávání'  => ' / ' . wkf_t( 'src_search' ),
+			' / sociální síť' => ' / ' . wkf_t( 'src_social' ),
+			' / odkaz'        => ' / ' . wkf_t( 'src_link' ),
+		);
+		foreach ( $map as $suffix => $localized ) {
+			if ( substr( $source, -strlen( $suffix ) ) === $suffix ) {
+				return substr( $source, 0, -strlen( $suffix ) ) . $localized;
+			}
+		}
+		return $source;
+	}
 	private function journey_lines( $journey ) {
 		if ( empty( $journey ) || ! is_array( $journey ) ) {
 			return array();
 		}
 		$lines = array();
 		if ( ! empty( $journey['source'] ) ) {
-			$lines[ wkf_t( 'j_source' ) ] = $journey['source'];
+			$lines[ wkf_t( 'j_source' ) ] = $this->localize_source( $journey['source'] );
 		}
 		if ( ! empty( $journey['keyword'] ) ) {
 			$lines[ wkf_t( 'j_keyword' ) ] = $journey['keyword'];
