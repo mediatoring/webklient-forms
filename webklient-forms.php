@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Webklient formuláře a SMTP
  * Description:       Formuláře pro WordPress jako plnohodnotná náhrada komerčních formulářových pluginů. Builder s podmíněnou logikou, vícekrokovými formuláři a ceníkovými volbami, záznamy odeslání s exportem do CSV a XLSX, notifikace a HTML automatická odpověď, vlastní SMTP odesílání s logem pošty, ochrana Turnstile, kontrolní otázkou a honeypotem, našeptávání adres s ověřením v RÚIAN, doplnění firmy z ARESu, webhook do CRM a import z WPForms včetně odeslaných záznamů.
- * Version:           2.7.0
+ * Version:           2.7.1
  * Plugin URI:        https://github.com/mediatoring/webklient-forms
  * Author:            Webklient.cz
  * Author URI:        https://www.webklient.cz
@@ -4463,7 +4463,8 @@ step();});})();</script></div>';
 			'Webhook / Lead API'  => get_post_meta( $post->ID, '_wkf_webhook_result', true ),
 			'RAYNET CRM'          => get_post_meta( $post->ID, '_wkf_raynet_result', true ),
 			'Zdroj (migrace)'     => get_post_meta( $post->ID, '_wkf_source', true ) ? get_post_meta( $post->ID, '_wkf_source', true ) . ' (migrováno ' . get_post_meta( $post->ID, '_wkf_migrated_at', true ) . ')' : '',
-			'Nahrané soubory'     => implode( "\n", array_map( function ( $f ) { return ( isset( $f['field'] ) ? $f['field'] . ': ' : '' ) . $f['url']; }, (array) get_post_meta( $post->ID, '_wkf_files', true ) ) ),
+			// Záznam bez souborů má v metu prázdný řetězec; (array) z něj udělá [''] – proto filtr.
+			'Nahrané soubory'     => implode( "\n", array_map( function ( $f ) { return ( isset( $f['field'] ) ? $f['field'] . ': ' : '' ) . $f['url']; }, array_filter( (array) get_post_meta( $post->ID, '_wkf_files', true ), function ( $f ) { return is_array( $f ) && isset( $f['url'] ); } ) ) ),
 			'Notifikace odeslána' => get_post_meta( $post->ID, '_wkf_mail_sent', true )
 				? 'ano'
 				: 'ne' . ( get_post_meta( $post->ID, '_wkf_mail_error', true ) ? ' – ' . get_post_meta( $post->ID, '_wkf_mail_error', true ) : '' ),
