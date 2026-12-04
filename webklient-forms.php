@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       Webklient formuláře a SMTP
- * Description:       Formuláře pro WordPress jako plnohodnotná náhrada komerčních formulářových pluginů. Builder s podmíněnou logikou, vícekrokovými formuláři a ceníkovými volbami, záznamy odeslání s exportem do CSV a XLSX, notifikace a HTML automatická odpověď, vlastní SMTP odesílání s logem pošty, ochrana Turnstile, kontrolní otázkou a honeypotem, našeptávání adres s ověřením v RÚIAN, doplnění firmy z ARESu, webhook do CRM a import z WPForms včetně odeslaných záznamů.
- * Version:           2.7.1
+ * Description:       Formuláře pro WordPress jako plnohodnotná náhrada komerčních formulářových pluginů. Builder s podmíněnou logikou, vícekrokovými formuláři a ceníkovými volbami, záznamy odeslání s exportem do CSV a XLSX, grafická HTML notifikace a automatická odpověď, texty formuláře v češtině, slovenštině, angličtině a němčině, vlastní SMTP odesílání s logem pošty, ochrana Turnstile, kontrolní otázkou a honeypotem, našeptávání adres s ověřením v RÚIAN, doplnění firmy z ARESu, webhook do CRM a import z WPForms včetně odeslaných záznamů.
+ * Version:           2.8.0
  * Plugin URI:        https://github.com/mediatoring/webklient-forms
  * Author:            Webklient.cz
  * Author URI:        https://www.webklient.cz
@@ -48,6 +48,8 @@ define( 'WKF_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WKF_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 // Zdroj automatických aktualizací – veřejný repozitář pluginu, není nastavitelný.
 define( 'WKF_UPDATE_REPO', 'mediatoring/webklient-forms' );
+
+require_once WKF_PLUGIN_DIR . 'i18n.php';
 
 final class Webklient_Forms {
 
@@ -412,6 +414,10 @@ final class Webklient_Forms {
 			'btn_bg'               => '#960000',
 			'btn_bg_hover'         => '#650303',
 			'btn_color'            => '#ffffff',
+			// Jazyk formulářů a notifikací ('auto' = podle jazyka webu).
+			'language'             => 'auto',
+			// Notifikace správci jako grafický HTML e-mail (0 = prostý text).
+			'mail_html'            => 1,
 			// Kompatibilita se shortcody WPForms ([wpforms id="..."]).
 			'legacy_map'           => '',
 		);
@@ -542,6 +548,8 @@ final class Webklient_Forms {
 		$out['btn_bg']               = isset( $input['btn_bg'] ) ? $this->sanitize_hex( $input['btn_bg'], '#960000' ) : '#960000';
 		$out['btn_bg_hover']         = isset( $input['btn_bg_hover'] ) ? $this->sanitize_hex( $input['btn_bg_hover'], '#650303' ) : '#650303';
 		$out['btn_color']            = isset( $input['btn_color'] ) ? $this->sanitize_hex( $input['btn_color'], '#ffffff' ) : '#ffffff';
+		$out['language']             = ( isset( $input['language'] ) && array_key_exists( $input['language'], wkf_languages() ) ) ? $input['language'] : 'auto';
+		$out['mail_html']            = empty( $input['mail_html'] ) ? 0 : 1;
 		$out['legacy_map']           = isset( $input['legacy_map'] ) ? sanitize_textarea_field( $input['legacy_map'] ) : '';
 
 		foreach ( array( 'kontakt', 'sluzby', 'kariera', 'poptavka' ) as $type ) {
@@ -4973,6 +4981,26 @@ step();});})();</script></div>';
 				<p class="description wkf-settings-intro">Barvy tlačítka Odeslat na všech formulářích. Ostatní vzhled přebírá formulář ze šablony webu.</p>
 				<p class="description">Podpis pod formulářem: <label><input type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[credit]" value="1" <?php checked( ! empty( $s['credit'] ) ); ?>> zobrazovat nenápadný odkaz „Formulář od Webklient.cz"</label></p>
 
+				<h3>Jazyk a e-maily</h3>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><label for="wkf_language">Jazyk formulářů</label></th>
+						<td>
+							<select id="wkf_language" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[language]">
+								<option value="auto" <?php selected( $s['language'], 'auto' ); ?>>Automaticky podle jazyka webu</option>
+								<?php foreach ( wkf_languages() as $wkf_code => $wkf_name ) : ?>
+									<option value="<?php echo esc_attr( $wkf_code ); ?>" <?php selected( $s['language'], $wkf_code ); ?>><?php echo esc_html( $wkf_name ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description">Tlačítka, chybová hlášení, nahrávání souborů, poděkování a notifikační e-mail. Funguje i s Polylang a WPML, každá jazyková verze webu dostane formulář ve svém jazyce. Jiné jazyky než čeština, slovenština a němčina dostanou angličtinu. Popisky polí, které zadáváte v builderu, se nepřekládají.</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">Notifikace</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[mail_html]" value="1" <?php checked( ! empty( $s['mail_html'] ) ); ?>> posílat jako grafický HTML e-mail v barvě tlačítka (s textovou alternativou)</label></td>
+					</tr>
+				</table>
+
 				<h3>Tlačítko Odeslat</h3>
 				<table class="form-table" role="presentation">
 					<tr>
@@ -5263,6 +5291,8 @@ step();});})();</script></div>';
 			array(
 				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
 				'nonce'   => wp_create_nonce( self::NONCE_ACTION ),
+				'lang'    => wkf_lang(),
+				'i18n'    => wkf_js_strings(),
 			)
 		);
 	}
@@ -5552,6 +5582,10 @@ step();});})();</script></div>';
 
 	/** Vykreslení formuláře podle schématu; v režimu náhledu bez antispamu a kontextu. */
 	private function render_schema( $type, $schema, $button, $preview = false ) {
+		// Výchozí popisek tlačítka v jazyce formuláře (vlastní popisek zůstává).
+		if ( '' === (string) $button || 'Odeslat' === $button ) {
+			$button = wkf_t( 'submit' );
+		}
 		$has_file = false;
 		foreach ( $schema['fields'] as $field ) {
 			if ( 'file' === $field['type'] ) {
@@ -5589,7 +5623,7 @@ step();});})();</script></div>';
 
 		if ( $multi ) {
 			$progress      = isset( $schema['progress'] ) ? $schema['progress'] : 'none';
-			$progress_text = ! empty( $schema['progress_text'] ) ? $schema['progress_text'] : 'Krok {n} z {total}';
+			$progress_text = ! empty( $schema['progress_text'] ) ? $schema['progress_text'] : wkf_t( 'progress_default' );
 			echo '<div class="wkf-steps-head" hidden>';
 			if ( 'none' !== $progress ) {
 				echo '<div class="wkf-progress wkf-progress-' . esc_attr( $progress ) . '" data-wkf-progress="' . esc_attr( $progress ) . '" data-wkf-progress-text="' . esc_attr( $progress_text ) . '"></div>';
@@ -5602,7 +5636,7 @@ step();});})();</script></div>';
 		foreach ( $steps as $index => $step ) {
 			if ( $multi ) {
 				$cond_attr = $step['cond'] ? ' data-wkf-step-cond="' . esc_attr( wp_json_encode( $step['cond'], JSON_UNESCAPED_UNICODE ) ) . '"' : '';
-				$title     = $step['title'] ? $step['title'] : sprintf( 'Krok %d', $index + 1 );
+				$title     = $step['title'] ? $step['title'] : wkf_t( 'step_n', $index + 1 );
 				echo '<section class="wkf-step" data-wkf-step="' . $index . '" data-wkf-step-title="' . esc_attr( $title ) . '"' . $cond_attr . '>';
 				echo '<h3 class="wkf-step-title" tabindex="-1">' . esc_html( $title ) . '</h3>';
 			}
@@ -5611,10 +5645,10 @@ step();});})();</script></div>';
 				$next = isset( $steps[ $index + 1 ] ) ? $steps[ $index + 1 ] : null;
 				echo '<div class="wkf-step-nav" hidden>';
 				if ( $index > 0 && ! $step['hide_prev'] ) {
-					echo '<button type="button" class="wkf-step-prev" aria-label="' . esc_attr( 'Zpět na předchozí krok' ) . '">' . esc_html( $step['btn_prev'] ? $step['btn_prev'] : 'Zpět' ) . '</button>';
+					echo '<button type="button" class="wkf-step-prev" aria-label="' . esc_attr( wkf_t( 'step_prev_aria' ) ) . '">' . esc_html( $step['btn_prev'] ? $step['btn_prev'] : wkf_t( 'step_prev' ) ) . '</button>';
 				}
 				if ( $next ) {
-					echo '<button type="button" class="wkf-step-next" aria-label="' . esc_attr( 'Pokračovat na další krok' ) . '">' . esc_html( $next['btn_next'] ? $next['btn_next'] : 'Pokračovat' ) . '</button>';
+					echo '<button type="button" class="wkf-step-next" aria-label="' . esc_attr( wkf_t( 'step_next_aria' ) ) . '">' . esc_html( $next['btn_next'] ? $next['btn_next'] : wkf_t( 'step_next' ) ) . '</button>';
 				}
 				echo '</div>';
 				echo '</section>';
@@ -5629,7 +5663,7 @@ step();});})();</script></div>';
 		}
 		$s_credit = $this->get_settings();
 		if ( ! empty( $s_credit['credit'] ) && ! $preview ) {
-			echo '<p class="wkf-credit"><a href="https://www.webklient.cz/" target="_blank" rel="noopener">Formulář od Webklient.cz</a></p>';
+			echo '<p class="wkf-credit"><a href="https://www.webklient.cz/" target="_blank" rel="noopener">' . esc_html( wkf_t( 'credit' ) ) . '</a></p>';
 		}
 
 		$has_prices = false;
@@ -5640,7 +5674,7 @@ step();});})();</script></div>';
 			}
 		}
 		if ( $has_prices ) {
-			echo '<div class="wkf-total" data-wkf-total hidden>Orientační cena celkem: <strong><span data-wkf-total-amount>0 Kč</span></strong></div>';
+			echo '<div class="wkf-total" data-wkf-total hidden>' . esc_html( wkf_t( 'total_label' ) ) . ': <strong><span data-wkf-total-amount>0 Kč</span></strong></div>';
 		}
 
 		echo '<div class="wkf-message" data-wkf-message role="alert"></div>';
@@ -5828,7 +5862,7 @@ step();});})();</script></div>';
 						echo '<label class="wkf-check"><input type="' . $input_type . '" name="' . esc_attr( $input_name ) . '" value="' . esc_attr( $option ) . '"' . $price_attr . ( in_array( $option, $defaults, true ) ? ' checked' : '' ) . ( $single && $required ? ' required' : '' ) . '> ' . esc_html( $option ) . $suffix . $qty_html . '</label>';
 					}
 				} else {
-					echo '<p class="wkf-empty">' . esc_html( isset( $field['empty_text'] ) ? $field['empty_text'] : 'Žádné položky k výběru.' ) . '</p>';
+					echo '<p class="wkf-empty">' . esc_html( isset( $field['empty_text'] ) ? $field['empty_text'] : wkf_t( 'no_items' ) ) . '</p>';
 				}
 				echo '</fieldset>';
 				break;
@@ -5856,7 +5890,7 @@ step();});})();</script></div>';
 				echo '<div class="wkf-dropzone" data-wkf-dropzone>';
 				$max_files = ! empty( $field['max_files'] ) ? (int) $field['max_files'] : 1;
 				echo '<input type="file" id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . ( $max_files > 1 ? '[]" multiple' : '"' ) . ' accept="' . esc_attr( $accept ) . '" data-wkf-ext="' . esc_attr( implode( ',', $allowed_ext ) ) . '" data-wkf-max="' . esc_attr( $max_mb * MB_IN_BYTES ) . '" data-wkf-maxfiles="' . $max_files . '"' . ( $required ? ' required' : '' ) . '>';
-				echo '<span class="wkf-dropzone-text">' . ( $max_files > 1 ? 'Přetáhněte až ' . $max_files . ' souborů sem nebo <u>klikněte pro výběr</u>' : 'Přetáhněte soubor sem nebo <u>klikněte pro výběr</u>' ) . '</span>';
+				echo '<span class="wkf-dropzone-text">' . wp_kses( $max_files > 1 ? wkf_t( 'drop_many', $max_files ) : wkf_t( 'drop_one' ), array( 'u' => array() ) ) . '</span>';
 				echo '<span class="wkf-dropzone-file" data-wkf-filename></span>';
 				echo '</div>';
 				if ( ! empty( $field['hint'] ) ) {
@@ -5951,7 +5985,7 @@ step();});})();</script></div>';
 		}
 		$id = 'wkf-' . $form_type . '-antispam';
 		return '<div class="wkf-field">'
-			. '<label class="wkf-label" for="' . esc_attr( $id ) . '">Ochrana před spamem <span class="wkf-req">*</span></label>'
+			. '<label class="wkf-label" for="' . esc_attr( $id ) . '">' . esc_html( wkf_t( 'antispam_label' ) ) . ' <span class="wkf-req">*</span></label>'
 			. '<p class="wkf-hint wkf-antispam-hint">' . esc_html( $config['question'] ) . '</p>'
 			. '<input type="text" id="' . esc_attr( $id ) . '" name="wkf_antispam" autocomplete="off" required>'
 			. '</div>';
@@ -5970,7 +6004,8 @@ step();});})();</script></div>';
 		$html .= '<input type="hidden" name="wkf_query_string" data-wkf-query-string value="' . esc_attr( $query_string ) . '">';
 		$html .= '<input type="hidden" name="wkf_journey" data-wkf-journey value="">';
 		// Honeypot – skryté pole, které lidé nevyplní.
-		$html .= '<div class="wkf-hp" aria-hidden="true"><label>Nevyplňujte<input type="text" name="wkf_website_hp" tabindex="-1" autocomplete="off"></label></div>';
+		$html .= '<input type="hidden" name="wkf_lang" value="' . esc_attr( wkf_lang() ) . '">';
+		$html .= '<div class="wkf-hp" aria-hidden="true"><label>' . esc_html( wkf_t( 'honeypot' ) ) . '<input type="text" name="wkf_website_hp" tabindex="-1" autocomplete="off"></label></div>';
 		return $html;
 	}
 
@@ -6044,12 +6079,12 @@ step();});})();</script></div>';
 		$site_host = $normalize( wp_parse_url( home_url(), PHP_URL_HOST ) );
 
 		if ( $ref_host && $ref_host !== $site_host ) {
-			return array( 'Odkud přišel na web' => $referer );
+			return array( wkf_t( 'ref_external' ) => $referer );
 		}
 		if ( untrailingslashit( (string) $referer ) === untrailingslashit( (string) $page_url ) ) {
 			return array();
 		}
-		return array( 'Předchozí stránka na webu' => $referer );
+		return array( wkf_t( 'ref_internal' ) => $referer );
 	}
 
 	private function journey_lines( $journey ) {
@@ -6058,31 +6093,31 @@ step();});})();</script></div>';
 		}
 		$lines = array();
 		if ( ! empty( $journey['source'] ) ) {
-			$lines['Zdroj návštěvy'] = $journey['source'];
+			$lines[ wkf_t( 'j_source' ) ] = $journey['source'];
 		}
 		if ( ! empty( $journey['keyword'] ) ) {
-			$lines['Hledaný výraz'] = $journey['keyword'];
+			$lines[ wkf_t( 'j_keyword' ) ] = $journey['keyword'];
 		}
 		if ( ! empty( $journey['landing'] ) ) {
-			$lines['Vstupní stránka'] = ( $journey['landing_title'] ? $journey['landing_title'] . ' – ' : '' ) . $journey['landing'];
+			$lines[ wkf_t( 'j_landing' ) ] = ( $journey['landing_title'] ? $journey['landing_title'] . ' – ' : '' ) . $journey['landing'];
 		}
 		if ( ! empty( $journey['referrer'] ) ) {
-			$lines['Odkud přišel'] = $journey['referrer'];
+			$lines[ wkf_t( 'j_referrer' ) ] = $journey['referrer'];
 		}
 		if ( ! empty( $journey['utm'] ) ) {
 			$utm = array();
 			foreach ( $journey['utm'] as $key => $value ) {
 				$utm[] = $key . '=' . $value;
 			}
-			$lines['Kampaň (UTM)'] = implode( ', ', $utm );
+			$lines[ wkf_t( 'j_utm' ) ] = implode( ', ', $utm );
 		}
 		if ( ! empty( $journey['steps'] ) ) {
-			$lines['Prohlédnuté stránky'] = count( $journey['steps'] ) . ' za ' . (int) $journey['minutes'] . ' min';
+			$lines[ wkf_t( 'j_pages' ) ] = wkf_t( 'j_pages_value', count( $journey['steps'] ), (int) $journey['minutes'] );
 			$path = array();
 			foreach ( $journey['steps'] as $index => $step ) {
 				$path[] = ( $index + 1 ) . '. ' . ( $step['title'] ? $step['title'] : $step['url'] ) . ' (' . gmdate( 'i:s', $step['t'] ) . ')';
 			}
-			$lines['Cesta po webu'] = implode( "\n", $path );
+			$lines[ wkf_t( 'j_path' ) ] = implode( "\n", $path );
 		}
 		return $lines;
 	}
@@ -6135,8 +6170,14 @@ step();});})();</script></div>';
 		// po 24 h expiruje, což by odesílání rozbilo (stejný důvod, proč nonce
 		// nepoužívá ani WPForms). Ochranu zajišťuje Turnstile, kontrolní otázka,
 		// honeypot a rate limit dle IP.
+
+		// Jazyk, ve kterém byl formulář vykreslen – platí pro hlášení i e-mail.
+		if ( isset( $_POST['wkf_lang'] ) ) {
+			wkf_lang( sanitize_key( wp_unslash( $_POST['wkf_lang'] ) ) );
+		}
+
 		if ( ! $this->rate_limit_ok( 'submit', 10 ) ) {
-			wp_send_json_error( array( 'message' => 'Příliš mnoho pokusů o odeslání. Zkuste to prosím za chvíli.' ) );
+			wp_send_json_error( array( 'message' => wkf_t( 'too_many' ) ) );
 		}
 
 		$s       = $this->get_settings();
@@ -6149,7 +6190,7 @@ step();});})();</script></div>';
 
 		$form_type = isset( $_POST['wkf_form_type'] ) ? sanitize_key( wp_unslash( $_POST['wkf_form_type'] ) ) : '';
 		if ( ! isset( $schemas[ $form_type ] ) ) {
-			wp_send_json_error( array( 'message' => 'Neplatný formulář. Obnovte prosím stránku a zkuste to znovu.' ) );
+			wp_send_json_error( array( 'message' => wkf_t( 'invalid_form' ) ) );
 		}
 		$schema = $schemas[ $form_type ];
 
@@ -6158,7 +6199,7 @@ step();});})();</script></div>';
 		if ( $antispam['enabled'] ) {
 			$answer = isset( $_POST['wkf_antispam'] ) ? sanitize_text_field( wp_unslash( $_POST['wkf_antispam'] ) ) : '';
 			if ( '' === $answer || strtolower( trim( $answer ) ) !== strtolower( trim( $antispam['answer'] ) ) ) {
-				wp_send_json_error( array( 'message' => 'Odpověď na kontrolní otázku není správná. Zkuste to prosím znovu.' ) );
+				wp_send_json_error( array( 'message' => wkf_t( 'antispam_wrong' ) ) );
 			}
 		}
 
@@ -6166,7 +6207,7 @@ step();});})();</script></div>';
 		if ( $s['turnstile_secret_key'] ) {
 			$token = isset( $_POST['cf-turnstile-response'] ) ? sanitize_text_field( wp_unslash( $_POST['cf-turnstile-response'] ) ) : '';
 			if ( ! $token || ! $this->verify_turnstile( $token, $s['turnstile_secret_key'] ) ) {
-				wp_send_json_error( array( 'message' => 'Ověření proti spamu se nezdařilo. Obnovte prosím stránku a zkuste to znovu.' ) );
+				wp_send_json_error( array( 'message' => wkf_t( 'turnstile_failed' ) ) );
 			}
 		}
 
@@ -6194,30 +6235,30 @@ step();});})();</script></div>';
 					$value   = isset( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 					$allowed = isset( $field['options'] ) ? $field['options'] : array();
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyberte prosím „%s".', $field['label'] );
+						$errors[] = wkf_t( 'select_named', $field['label'] );
 					}
 					if ( $value && ! in_array( $value, $allowed, true ) ) {
-						$errors[] = 'Vybraná hodnota není platná. Obnovte prosím stránku a zkuste to znovu.';
+						$errors[] = wkf_t( 'invalid_value' );
 					}
 					break;
 
 				case 'email':
 					$value = isset( $_POST[ $name ] ) ? sanitize_email( wp_unslash( $_POST[ $name ] ) ) : '';
 					if ( $required && '' === $value ) {
-						$errors[] = 'Vyplňte prosím e-mailovou adresu.';
+						$errors[] = wkf_t( 'email_required' );
 					} elseif ( '' !== $value && ! is_email( $value ) ) {
-						$errors[] = 'E-mailová adresa nemá platný tvar.';
+						$errors[] = wkf_t( 'email_invalid' );
 					}
 					break;
 
 				case 'tel':
 					$value = isset( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					} elseif ( '' !== $value ) {
 						$digits = preg_replace( '/[\s\-().]/', '', $value );
 						if ( ! preg_match( '/^\+?\d{9,15}$/', $digits ) ) {
-							$errors[] = 'Telefonní číslo nemá platný tvar.';
+							$errors[] = wkf_t( 'phone_invalid' );
 						} else {
 							$value = $digits;
 						}
@@ -6227,7 +6268,7 @@ step();});})();</script></div>';
 				case 'textarea':
 					$value = isset( $_POST[ $name ] ) ? sanitize_textarea_field( wp_unslash( $_POST[ $name ] ) ) : '';
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					}
 					break;
 
@@ -6238,10 +6279,10 @@ step();});})();</script></div>';
 						break;
 					}
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyberte prosím „%s".', $field['label'] );
+						$errors[] = wkf_t( 'select_named', $field['label'] );
 					}
 					if ( $value && ! in_array( $value, $this->dynamic_options( $field ), true ) ) {
-						$errors[] = 'Vybraná hodnota není platná. Obnovte prosím stránku a zkuste to znovu.';
+						$errors[] = wkf_t( 'invalid_value' );
 					}
 					break;
 
@@ -6252,18 +6293,18 @@ step();});})();</script></div>';
 						// Režim „jedna možnost" (přepínač) – skalární hodnota.
 						$value = isset( $_POST[ $name ] ) && ! is_array( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 						if ( $value && ! in_array( $value, $allowed, true ) ) {
-							$errors[] = 'Vybraná hodnota není platná. Obnovte prosím stránku a zkuste to znovu.';
+							$errors[] = wkf_t( 'invalid_value' );
 							$value    = '';
 						}
 						if ( $required && '' === $value ) {
-							$errors[] = sprintf( 'Vyberte prosím jednu z možností v poli „%s".', $field['label'] );
+							$errors[] = wkf_t( 'radio_named', $field['label'] );
 						}
 						break;
 					}
 					$raw = isset( $_POST[ $name ] ) && is_array( $_POST[ $name ] ) ? array_map( 'sanitize_text_field', array_map( 'wp_unslash', $_POST[ $name ] ) ) : array();
 					$raw = array_values( array_intersect( $raw, $allowed ) );
 					if ( $required && empty( $raw ) ) {
-						$errors[] = sprintf( 'Vyberte prosím alespoň jednu položku v poli „%s".', $field['label'] );
+						$errors[] = wkf_t( 'check_one_named', $field['label'] );
 					}
 					$value = implode( "\n", $raw );
 					break;
@@ -6281,42 +6322,42 @@ step();});})();</script></div>';
 					$value   = '';
 					if ( '' !== $raw_num ) {
 						if ( ! is_numeric( $raw_num ) ) {
-							$errors[] = sprintf( 'Pole „%s" musí obsahovat číslo.', $field['label'] );
+							$errors[] = wkf_t( 'number_nan', $field['label'] );
 						} else {
 							$num = (float) $raw_num;
 							if ( '' !== (string) $field['min'] && $num < (float) $field['min'] ) {
-								$errors[] = sprintf( 'Pole „%s" musí být nejméně %s.', $field['label'], $field['min'] );
+								$errors[] = wkf_t( 'number_min', $field['label'], $field['min'] );
 							}
 							if ( '' !== (string) $field['max'] && $num > (float) $field['max'] ) {
-								$errors[] = sprintf( 'Pole „%s" smí být nejvýše %s.', $field['label'], $field['max'] );
+								$errors[] = wkf_t( 'number_max', $field['label'], $field['max'] );
 							}
 							$value = fmod( $num, 1 ) ? rtrim( rtrim( number_format( $num, 4, '.', '' ), '0' ), '.' ) : (string) (int) $num;
 						}
 					} elseif ( $required ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					}
 					break;
 
 				case 'date':
 					$value = isset( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 					if ( '' !== $value && ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $value ) ) {
-						$errors[] = sprintf( 'Pole „%s" musí obsahovat platné datum.', $field['label'] );
+						$errors[] = wkf_t( 'date_invalid', $field['label'] );
 					} elseif ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					}
 					break;
 
 				case 'url':
 					$value = isset( $_POST[ $name ] ) ? esc_url_raw( trim( wp_unslash( $_POST[ $name ] ) ) ) : '';
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					}
 					break;
 
 				case 'vop':
 					$value = isset( $_POST[ $name ] ) && 'ano' === $_POST[ $name ] ? 'ano' : '';
 					if ( '' === $value ) {
-						$errors[] = 'Bez potvrzení souhlasu s podmínkami nelze formulář odeslat.';
+						$errors[] = wkf_t( 'terms_required' );
 					}
 					break;
 
@@ -6325,17 +6366,17 @@ step();});})();</script></div>';
 					$names = isset( $_FILES[ $name ]['name'] ) ? array_filter( (array) $_FILES[ $name ]['name'], 'strlen' ) : array();
 					if ( empty( $names ) ) {
 						if ( $required ) {
-							$errors[] = sprintf( 'Nahrajte prosím soubor v poli „%s".', $field['label'] );
+							$errors[] = wkf_t( 'upload_named', $field['label'] );
 						}
 					} elseif ( count( $names ) > max( 1, (int) $field['max_files'] ) ) {
-						$errors[] = sprintf( 'V poli „%s" lze nahrát nejvýše %d souborů.', $field['label'], (int) $field['max_files'] );
+						$errors[] = wkf_t( 'upload_max_named', $field['label'], (int) $field['max_files'] );
 					}
 					break;
 
 				default: // text, tel
 					$value = isset( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 					if ( $required && '' === $value ) {
-						$errors[] = sprintf( 'Vyplňte prosím pole „%s".', $field['label'] );
+						$errors[] = wkf_t( 'fill_named', $field['label'] );
 					}
 					break;
 			}
@@ -6353,7 +6394,7 @@ step();});})();</script></div>';
 		if ( isset( $values['ico'] ) && '' !== $values['ico'] ) {
 			$ico_digits = preg_replace( '/\s+/', '', $values['ico'] );
 			if ( ! preg_match( '/^\d{8}$/', $ico_digits ) ) {
-				$errors[] = 'IČO musí mít 8 číslic.';
+				$errors[] = wkf_t( 'company_id_length' );
 			} else {
 				$values['ico'] = $ico_digits;
 				foreach ( $schema['fields'] as $field ) {
@@ -6468,7 +6509,7 @@ step();});})();</script></div>';
 			}
 		}
 		if ( $total > 0 ) {
-			$labels['Orientační cena celkem'] = $this->format_price( $total );
+			$labels[ wkf_t( 'total_label' ) ] = $this->format_price( $total );
 		}
 
 		// Ověření adresy realizace v RÚIAN (pole typu adresa, nebo klíč adresa).
@@ -6539,7 +6580,7 @@ step();});})();</script></div>';
 		// Shrnutí odeslaných údajů – zobrazí se místo formuláře (bez přesměrování).
 		$summary = '';
 		if ( ! $redirect && $labels ) {
-			$summary = '<div class="wkf-summary"><h3 class="wkf-summary-title">Souhrn odeslané zprávy</h3><dl>';
+			$summary = '<div class="wkf-summary"><h3 class="wkf-summary-title">' . esc_html( wkf_t( 'summary_title' ) ) . '</h3><dl>';
 			foreach ( $labels as $summary_label => $summary_value ) {
 				if ( '' === trim( (string) $summary_value ) ) {
 					continue;
@@ -6554,7 +6595,7 @@ step();});})();</script></div>';
 		wp_send_json_success(
 			array(
 				'redirect' => $redirect ? $redirect : '',
-				'message'  => $confirm ? $confirm : 'Děkujeme, formulář byl úspěšně odeslán.',
+				'message'  => $confirm ? $confirm : wkf_t( 'thanks' ),
 				'summary'  => $summary,
 			)
 		);
@@ -8102,11 +8143,11 @@ step();});})();</script></div>';
 
 	private function handle_upload( $file, $allowed_ext = null, $max_bytes = null ) {
 		if ( ! empty( $file['error'] ) && UPLOAD_ERR_OK !== (int) $file['error'] ) {
-			return new WP_Error( 'wkf_upload', 'Soubor se nepodařilo nahrát. Zkuste to prosím znovu.' );
+			return new WP_Error( 'wkf_upload', wkf_t( 'upload_failed' ) );
 		}
 		// Explicitní zákaz dotfiles (.htaccess, .user.ini apod.).
 		if ( 0 === strpos( ltrim( basename( (string) $file['name'] ) ), '.' ) ) {
-			return new WP_Error( 'wkf_upload', 'Nepodporovaný typ souboru.' );
+			return new WP_Error( 'wkf_upload', wkf_t( 'upload_type' ) );
 		}
 
 		// Per-pole limity z builderu; bez nich platí výchozí konstanty.
@@ -8123,12 +8164,12 @@ step();});})();</script></div>';
 		$max_bytes = $max_bytes ? (int) $max_bytes : self::MAX_FILE_SIZE;
 
 		if ( $file['size'] > $max_bytes ) {
-			return new WP_Error( 'wkf_upload', sprintf( 'Soubor je příliš velký. Maximální velikost je %d MB.', (int) ceil( $max_bytes / MB_IN_BYTES ) ) );
+			return new WP_Error( 'wkf_upload', wkf_t( 'upload_big', (int) ceil( $max_bytes / MB_IN_BYTES ) ) );
 		}
 
 		$check = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], $mimes );
 		if ( empty( $check['ext'] ) || empty( $check['type'] ) || ! array_key_exists( $check['ext'], $mimes ) ) {
-			return new WP_Error( 'wkf_upload', 'Nepodporovaný typ souboru. Povoleno: .' . implode( ', .', array_keys( $mimes ) ) . '.' );
+			return new WP_Error( 'wkf_upload', wkf_t( 'upload_type_allowed', '.' . implode( ', .', array_keys( $mimes ) ) ) );
 		}
 
 		if ( ! function_exists( 'wp_handle_upload' ) ) {
@@ -8151,7 +8192,7 @@ step();});})();</script></div>';
 		remove_filter( 'upload_dir', array( $this, 'custom_upload_dir' ) );
 
 		if ( isset( $result['error'] ) ) {
-			return new WP_Error( 'wkf_upload', 'Soubor se nepodařilo uložit: ' . $result['error'] );
+			return new WP_Error( 'wkf_upload', wkf_t( 'upload_save', $result['error'] ) );
 		}
 		return $result;
 	}
@@ -8231,7 +8272,7 @@ step();});})();</script></div>';
 		$separator = '--------------------------------';
 		$subject   = $config['subject']
 			? $this->fill_placeholders( $config['subject'], $values, $schema, $page_title, $page_url )
-			: $schema['name'] . ' - formulář | ' . $page_title;
+			: $schema['name'] . ' - ' . wkf_t( 'mail_subject_form' ) . ' | ' . $page_title;
 
 		$lines = array();
 		foreach ( $labels as $label => $value ) {
@@ -8252,13 +8293,28 @@ step();});})();</script></div>';
 			}
 		}
 
+		// Údaje o odeslání – pro textovou i HTML verzi.
+		$sent_at = wp_date( 'j. n. Y H:i' );
+		$meta    = array();
+		if ( $address_check ) {
+			$meta[] = array( wkf_t( 'mail_address_check' ), $address_check, '' );
+		}
+		$meta[] = array( wkf_t( 'mail_page' ), $page_title, $page_url );
+		$meta[] = array( wkf_t( 'mail_time' ), $sent_at, '' );
+		if ( $query_string ) {
+			$meta[] = array( wkf_t( 'mail_query' ), $query_string, '' );
+		}
+		foreach ( $this->referer_line( $referer, $page_url ) as $ref_label => $ref_value ) {
+			$meta[] = array( $ref_label, $ref_value, $ref_value );
+		}
+
 		$lines[] = '';
 		if ( $address_check ) {
-			$lines[] = 'Ověření adresy (RÚIAN): ' . $address_check;
+			$lines[] = wkf_t( 'mail_address_check' ) . ': ' . $address_check;
 		}
-		$lines[] = sprintf( 'Odesláno z: %s (%s) dne %s', $page_title, $page_url, wp_date( 'j. n. Y H:i' ) );
+		$lines[] = wkf_t( 'mail_sent_from_line', $page_title, $page_url, $sent_at );
 		if ( $query_string ) {
-			$lines[] = 'Query parametry URL: ' . $query_string;
+			$lines[] = wkf_t( 'mail_query' ) . ': ' . $query_string;
 		}
 		foreach ( $this->referer_line( $referer, $page_url ) as $ref_label => $ref_value ) {
 			$lines[] = $ref_label . ': ' . $ref_value;
@@ -8266,20 +8322,23 @@ step();});})();</script></div>';
 
 		$from_name  = $config['from_name'] ? $config['from_name'] : $s['from_name'];
 		$from_email = $config['from_email'] && is_email( $config['from_email'] ) ? $config['from_email'] : $s['from_email'];
+		$as_html    = ! empty( $s['mail_html'] );
 		$headers    = array(
-			'Content-Type: text/plain; charset=UTF-8',
+			$as_html ? 'Content-Type: text/html; charset=UTF-8' : 'Content-Type: text/plain; charset=UTF-8',
 			sprintf( 'From: %s <%s>', $from_name, $from_email ),
 		);
 		$reply_to = $config['replyto'] && ! empty( $values[ $config['replyto'] ] ) ? $values[ $config['replyto'] ] : ( ! empty( $values['email'] ) ? $values['email'] : '' );
+		$has_reply_to = false;
 		if ( $reply_to && is_email( $reply_to ) ) {
-			$headers[] = 'Reply-To: ' . $reply_to;
+			$headers[]    = 'Reply-To: ' . $reply_to;
+			$has_reply_to = true;
 		}
 
 		// Kontext návštěvy (vstupní stránka, zdroj, cesta po webu).
 		$journey_lines = $this->journey_lines( $this->current_journey );
 		if ( $journey_lines ) {
 			$lines[] = $separator;
-			$lines[] = 'Kontext návštěvy:';
+			$lines[] = wkf_t( 'mail_context' ) . ':';
 			foreach ( $journey_lines as $jlabel => $jvalue ) {
 				$lines[] = $jlabel . ': ' . $jvalue;
 			}
@@ -8287,6 +8346,7 @@ step();});})();</script></div>';
 
 		// Přílohy: všechny nahrané soubory; nad limitem velikosti jen odkazy.
 		$attachments = array();
+		$file_links  = array();
 		$total_size  = 0;
 		foreach ( $this->current_uploads as $up ) {
 			if ( ! empty( $up['file'] ) && file_exists( $up['file'] ) ) {
@@ -8298,22 +8358,134 @@ step();});})();</script></div>';
 		if ( $attachments && $total_size > $limit_bytes ) {
 			$attachments = array();
 			$lines[]     = $separator;
-			$lines[]     = 'Přílohy překročily limit ' . (int) $s['attach_limit_mb'] . ' MB, soubory ke stažení:';
+			$lines[]     = wkf_t( 'mail_attach_limit', (int) $s['attach_limit_mb'] );
 			foreach ( $this->current_uploads as $up ) {
-				$lines[] = $up['name'] . ': ' . $up['url'];
+				$lines[]      = $up['name'] . ': ' . $up['url'];
+				$file_links[] = array( $up['name'], $up['url'] );
 			}
+		}
+
+		$text_body = implode( "\n", $lines );
+		$body      = $text_body;
+		if ( $as_html ) {
+			$body           = $this->notification_html( $schema, $labels, $meta, $journey_lines, $file_links, (int) $s['attach_limit_mb'], $has_reply_to );
+			$this->alt_body = $text_body;
+			add_action( 'phpmailer_init', array( $this, 'set_alt_body' ) );
 		}
 
 		$this->last_mail_error   = '';
 		$this->sending_form_mail = true;
-		$sent = wp_mail( $to, $subject, implode( "\n", $lines ), $headers, $attachments );
+		$sent = wp_mail( $to, $subject, $body, $headers, $attachments );
 		$this->sending_form_mail = false;
+		if ( $as_html ) {
+			remove_action( 'phpmailer_init', array( $this, 'set_alt_body' ) );
+			$this->alt_body = '';
+		}
 
 		if ( ! $sent ) {
 			$reason = $this->last_mail_error ? $this->last_mail_error : 'wp_mail vrátil chybu bez podrobností (zkontrolujte SMTP nastavení nebo mail server).';
 			$this->last_mail_error = 'Příjemce: ' . implode( ', ', $to ) . ' – ' . $reason;
 		}
 		return $sent;
+	}
+
+	/**
+	 * Grafická notifikace: hlavička v barvě tlačítka, pole v přehledné tabulce,
+	 * údaje o odeslání a kontext návštěvy. Tabulkový layout s inline styly,
+	 * max. šířka 640 px – drží v Outlooku, Gmailu i Apple Mail.
+	 */
+	private function notification_html( $schema, $labels, $meta, $journey_lines, $file_links, $limit_mb, $has_reply_to ) {
+		$s         = $this->get_settings();
+		$brand     = $s['btn_bg'] ? $s['btn_bg'] : '#960000';
+		$brand_txt = $s['btn_color'] ? $s['btn_color'] : '#ffffff';
+		$site_name = get_bloginfo( 'name' );
+		$font      = 'font-family:Arial,Helvetica,sans-serif;';
+
+		$value_html = static function ( $value ) {
+			$value = (string) $value;
+			if ( '' === trim( $value ) ) {
+				return '<span style="color:#9aa0a6;">—</span>';
+			}
+			return nl2br( make_clickable( esc_html( $value ) ) );
+		};
+
+		$rows = '';
+		foreach ( $labels as $label => $value ) {
+			$rows .= '<tr>'
+				. '<td style="' . $font . 'padding:12px 16px;border-bottom:1px solid #eceef1;width:34%;vertical-align:top;font-size:13px;line-height:1.45;color:#5f6368;font-weight:bold;">' . esc_html( $label ) . '</td>'
+				. '<td style="' . $font . 'padding:12px 16px;border-bottom:1px solid #eceef1;vertical-align:top;font-size:15px;line-height:1.5;color:#202124;">' . $value_html( $value ) . '</td>'
+				. '</tr>';
+		}
+
+		$small_table = static function ( $items ) use ( $font ) {
+			$html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">';
+			foreach ( $items as $item ) {
+				$label = $item[0];
+				$value = $item[1];
+				$link  = isset( $item[2] ) ? $item[2] : '';
+				$shown = $link
+					? '<a href="' . esc_url( $link ) . '" style="color:#3c4043;">' . esc_html( $value ) . '</a>'
+					: nl2br( esc_html( $value ) );
+				$html .= '<tr>'
+					. '<td style="' . $font . 'padding:4px 12px 4px 0;width:34%;vertical-align:top;font-size:12px;line-height:1.45;color:#80868b;">' . esc_html( $label ) . '</td>'
+					. '<td style="' . $font . 'padding:4px 0;vertical-align:top;font-size:12px;line-height:1.45;color:#3c4043;">' . $shown . '</td>'
+					. '</tr>';
+			}
+			return $html . '</table>';
+		};
+
+		$section = static function ( $title, $inner ) use ( $font ) {
+			return '<tr><td style="padding:20px 24px 4px;">'
+				. '<p style="' . $font . 'margin:0 0 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#80868b;font-weight:bold;">' . esc_html( $title ) . '</p>'
+				. $inner
+				. '</td></tr>';
+		};
+
+		$extra = $section( wkf_t( 'mail_submission' ), $small_table( $meta ) );
+
+		if ( $journey_lines ) {
+			$items = array();
+			foreach ( $journey_lines as $jlabel => $jvalue ) {
+				$items[] = array( $jlabel, $jvalue, '' );
+			}
+			$extra .= $section( wkf_t( 'mail_context' ), $small_table( $items ) );
+		}
+
+		if ( $file_links ) {
+			$list = '<p style="' . $font . 'margin:0 0 6px;font-size:13px;color:#3c4043;">' . esc_html( wkf_t( 'mail_attach_limit', $limit_mb ) ) . '</p><ul style="' . $font . 'margin:0;padding-left:18px;font-size:13px;line-height:1.6;">';
+			foreach ( $file_links as $file ) {
+				$list .= '<li><a href="' . esc_url( $file[1] ) . '" style="color:' . esc_attr( $brand ) . ';">' . esc_html( $file[0] ) . '</a></li>';
+			}
+			$extra .= $section( wkf_t( 'mail_files' ), $list . '</ul>' );
+		}
+
+		$reply = $has_reply_to
+			? '<tr><td style="padding:16px 24px 0;"><p style="' . $font . 'margin:0;padding:10px 14px;background:#f1f3f4;border-radius:6px;font-size:13px;line-height:1.45;color:#3c4043;">' . esc_html( wkf_t( 'mail_reply_hint' ) ) . '</p></td></tr>'
+			: '';
+
+		return '<!DOCTYPE html>'
+			. '<html lang="' . esc_attr( wkf_lang() ) . '"><head><meta charset="UTF-8">'
+			. '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+			. '<title>' . esc_html( $schema['name'] ) . '</title></head>'
+			. '<body style="margin:0;padding:0;background-color:#f4f5f7;">'
+			. '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f5f7;">'
+			. '<tr><td align="center" style="padding:24px 12px;">'
+			. '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px;max-width:100%;background-color:#ffffff;border-radius:10px;overflow:hidden;">'
+			. '<tr><td style="background-color:' . esc_attr( $brand ) . ';padding:22px 24px;">'
+			. '<p style="' . $font . 'margin:0 0 4px;font-size:13px;line-height:1.4;color:' . esc_attr( $brand_txt ) . ';opacity:.85;">' . esc_html( $site_name ) . '</p>'
+			. '<p style="' . $font . 'margin:0;font-size:20px;line-height:1.3;font-weight:bold;color:' . esc_attr( $brand_txt ) . ';">' . esc_html( $schema['name'] ) . '</p>'
+			. '<p style="' . $font . 'margin:6px 0 0;font-size:13px;line-height:1.4;color:' . esc_attr( $brand_txt ) . ';opacity:.85;">' . esc_html( wkf_t( 'mail_heading' ) ) . '</p>'
+			. '</td></tr>'
+			. $reply
+			. '<tr><td style="padding:16px 24px 0;">'
+			. '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #eceef1;border-radius:8px;border-collapse:separate;">'
+			. $rows
+			. '</table></td></tr>'
+			. $extra
+			. '<tr><td style="' . $font . 'padding:20px 24px 24px;font-size:12px;line-height:1.5;color:#9aa0a6;">'
+			. esc_html( wkf_t( 'mail_footer', $site_name ) )
+			. '</td></tr>'
+			. '</table></td></tr></table></body></html>';
 	}
 
 	/* =========================================================
@@ -8340,7 +8512,7 @@ step();});})();</script></div>';
 			$replacements[ '{' . $key . '}' ] = esc_html( str_replace( "\n", ', ', (string) $value ) );
 		}
 		if ( isset( $replacements['{sluzba}'] ) && '' === $replacements['{sluzba}'] ) {
-			$replacements['{sluzba}'] = 'váš dotaz';
+			$replacements['{sluzba}'] = wkf_t( 'ar_default_service' );
 		}
 
 		$subject = strtr( $subject, array_map( 'wp_specialchars_decode', $replacements ) );
@@ -8391,7 +8563,7 @@ step();});})();</script></div>';
 	private function autoreply_html_template( $content ) {
 		$site_name = esc_html( get_bloginfo( 'name' ) );
 		return '<!DOCTYPE html>'
-			. '<html lang="cs"><head><meta charset="UTF-8">'
+			. '<html lang="' . esc_attr( wkf_lang() ) . '"><head><meta charset="UTF-8">'
 			. '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
 			. '<title>' . $site_name . '</title></head>'
 			. '<body style="margin:0;padding:0;background-color:#f4f4f4;">'
@@ -8402,7 +8574,7 @@ step();});})();</script></div>';
 			. $content
 			. '</td></tr>'
 			. '<tr><td style="padding:16px 32px 24px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#888888;border-top:1px solid #eeeeee;">'
-			. 'Tato zpráva byla odeslána automaticky z webu ' . $site_name . '.'
+			. esc_html( wkf_t( 'ar_footer', get_bloginfo( 'name' ) ) )
 			. '</td></tr>'
 			. '</table></td></tr></table></body></html>';
 	}

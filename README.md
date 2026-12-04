@@ -39,9 +39,17 @@ stránka, odkud návštěvník přišel a cesta po webu před odesláním. Serve
 odeslání vidí jen stránku s formulářem, proto se kontext sbírá už při prvním
 načtení stránky.
 
-**Doručení.** Notifikace s vlastním předmětem, odesílatelem a Reply-To,
-automatická odpověď odesílateli, SMTP odesílání, webhook do CRM (Lead API)
+**Doručení.** Notifikace s vlastním předmětem, odesílatelem a Reply-To
+přichází jako grafický HTML e-mail v barvách formuláře: vyplněná pole
+v tabulce, čas a stránka odeslání, kontext návštěvy a odkazy na přílohy.
+Textová verze jde ve stejné zprávě pro poštovní klienty bez HTML a grafiku
+lze v nastavení vypnout. Dále automatická odpověď odesílateli, SMTP odesílání, webhook do CRM (Lead API)
 s opakováním při výpadku, děkovací stránka nebo vlastní potvrzovací hláška.
+
+**Jazyky.** Texty, které vidí návštěvník (tlačítka, chybové hlášky, kroky,
+potvrzení odeslání) i notifikační e-maily jsou v češtině, slovenštině,
+angličtině a němčině. Jazyk se řídí jazykem webu nebo se pevně nastaví
+v sekci Vzhled; popisky polí zůstávají tak, jak je zadá správce formuláře.
 
 **Log pošty.** Každý e-mail, který web odesílá, se zapisuje s časem, příjemcem,
 předmětem, výsledkem a důvodem případného selhání – včetně pošty ostatních

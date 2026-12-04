@@ -4,6 +4,52 @@
 	var MAX_FILE_SIZE = 10485760; // 10 MB
 	var ALLOWED_EXT = ['doc', 'docx', 'odt', 'pdf', 'jpg', 'jpeg', 'png'];
 
+	/*
+	 * Texty v jazyce formuláře (wkfForms.i18n z PHP). České výchozí texty
+	 * slouží jako záloha pro stránky z page cache vygenerované starší verzí.
+	 */
+	var I18N_FALLBACK = {
+		upload_required: 'Nahrajte prosím soubor.',
+		upload_max_files: 'Lze nahrát nejvýše %s souborů.',
+		file_too_big: 'Soubor „%1$s" je příliš velký. Maximální velikost je %2$s MB.',
+		file_type: 'Nepodporovaný typ souboru „%1$s". Povoleno: %2$s.',
+		confirm_named: 'Potvrďte prosím „%s".',
+		confirm_required: 'Potvrďte prosím povinný souhlas.',
+		email_fill: 'Vyplňte prosím platnou e-mailovou adresu.',
+		number_nan: 'Pole „%s" musí obsahovat číslo.',
+		number_min: 'Pole „%1$s" musí být nejméně %2$s.',
+		number_max: 'Pole „%1$s" smí být nejvýše %2$s.',
+		select_named: 'Vyberte prosím „%s".',
+		select_value: 'Vyberte prosím hodnotu.',
+		fill_named: 'Vyplňte prosím pole „%s".',
+		fill_all: 'Vyplňte prosím všechna povinná pole.',
+		check_one_named: 'Vyberte prosím alespoň jednu položku v poli „%s".',
+		check_one: 'Vyberte prosím alespoň jednu položku.',
+		email_invalid: 'E-mailová adresa nemá platný tvar.',
+		phone_invalid: 'Telefonní číslo nemá platný tvar.',
+		searching: 'Hledám…',
+		company_id: 'IČO',
+		progress_label: 'Postup formulářem',
+		current_step: 'Aktuální krok: ',
+		fix_before: 'Před pokračováním prosím opravte:',
+		sending: 'Odesílám…',
+		thanks: 'Děkujeme, formulář byl úspěšně odeslán.',
+		send_failed: 'Odeslání se nezdařilo. Zkuste to prosím znovu.',
+		send_offline: 'Odeslání se nezdařilo. Zkontrolujte prosím připojení a zkuste to znovu.'
+	};
+	var I18N = (window.wkfForms && window.wkfForms.i18n) || {};
+
+	/** Přeložený text; %s / %d / %1$s se nahradí dalšími argumenty. */
+	function t(key) {
+		var text = I18N[key] || I18N_FALLBACK[key] || key;
+		var args = Array.prototype.slice.call(arguments, 1);
+		var next = 0;
+		return text.replace(/%(?:(\d+)\$)?[sd]/g, function (match, position) {
+			var value = position ? args[parseInt(position, 10) - 1] : args[next++];
+			return value === undefined ? '' : String(value);
+		});
+	}
+
 	function ready(fn) {
 		if (document.readyState !== 'loading') {
 			fn();
@@ -49,7 +95,7 @@
 
 	function validFile(input) {
 		if (!input.files || !input.files.length) {
-			return input.hasAttribute('required') ? 'Nahrajte prosím soubor.' : '';
+			return input.hasAttribute('required') ? t('upload_required') : '';
 		}
 		var maxSize = parseInt(input.getAttribute('data-wkf-max'), 10) || MAX_FILE_SIZE;
 		var maxFiles = parseInt(input.getAttribute('data-wkf-maxfiles'), 10) || 1;
@@ -60,16 +106,16 @@
 			allowed.push('jpeg');
 		}
 		if (input.files.length > maxFiles) {
-			return 'Lze nahrát nejvýše ' + maxFiles + ' souborů.';
+			return t('upload_max_files', maxFiles);
 		}
 		for (var i = 0; i < input.files.length; i++) {
 			var file = input.files[i];
 			if (file.size > maxSize) {
-				return 'Soubor „' + file.name + '" je příliš velký. Maximální velikost je ' + Math.ceil(maxSize / 1048576) + ' MB.';
+				return t('file_too_big', file.name, Math.ceil(maxSize / 1048576));
 			}
 			var ext = file.name.split('.').pop().toLowerCase();
 			if (allowed.indexOf(ext) === -1) {
-				return 'Nepodporovaný typ souboru „' + file.name + '". Povoleno: .' + allowed.join(', .') + '.';
+				return t('file_type', file.name, '.' + allowed.join(', .'));
 			}
 		}
 		return '';
@@ -89,7 +135,7 @@
 			if (el.type === 'checkbox') {
 				if (!el.checked) {
 					var cbLabel = labelFor(form, el) || (el.closest('label') ? el.closest('label').textContent.replace('*', '').trim() : '');
-					return cbLabel ? 'Potvrďte prosím „' + cbLabel + '".' : 'Potvrďte prosím povinný souhlas.';
+					return cbLabel ? t('confirm_named', cbLabel) : t('confirm_required');
 				}
 				continue;
 			}
@@ -104,7 +150,7 @@
 
 			if (el.type === 'email') {
 				if (!el.value || el.value.indexOf('@') === -1) {
-					return 'Vyplňte prosím platnou e-mailovou adresu.';
+					return t('email_fill');
 				}
 				continue;
 			}
@@ -113,22 +159,22 @@
 				var num = parseFloat(String(el.value).replace(',', '.'));
 				var numLabel = labelFor(form, el);
 				if (isNaN(num)) {
-					return 'Pole „' + numLabel + '" musí obsahovat číslo.';
+					return t('number_nan', numLabel);
 				}
 				if (el.min !== '' && num < parseFloat(el.min)) {
-					return 'Pole „' + numLabel + '" musí být nejméně ' + el.min + '.';
+					return t('number_min', numLabel, el.min);
 				}
 				if (el.max !== '' && num > parseFloat(el.max)) {
-					return 'Pole „' + numLabel + '" smí být nejvýše ' + el.max + '.';
+					return t('number_max', numLabel, el.max);
 				}
 			}
 
 			if (!el.value || !el.value.trim()) {
 				var label = labelFor(form, el);
 				if (el.tagName === 'SELECT') {
-					return label ? 'Vyberte prosím „' + label + '".' : 'Vyberte prosím hodnotu.';
+					return label ? t('select_named', label) : t('select_value');
 				}
-				return label ? 'Vyplňte prosím pole „' + label + '".' : 'Vyplňte prosím všechna povinná pole.';
+				return label ? t('fill_named', label) : t('fill_all');
 			}
 		}
 
@@ -141,7 +187,7 @@
 			if (!groups[g].querySelector('input[type="checkbox"]:checked, input[type="radio"]:checked')) {
 				var legend = groups[g].querySelector('legend');
 				var groupLabel = legend ? legend.textContent.replace('*', '').trim() : '';
-				return groupLabel ? 'Vyberte prosím alespoň jednu položku v poli „' + groupLabel + '".' : 'Vyberte prosím alespoň jednu položku.';
+				return groupLabel ? t('check_one_named', groupLabel) : t('check_one');
 			}
 		}
 
@@ -158,14 +204,14 @@
 		var emails = form.querySelectorAll('input[type="email"]');
 		for (var m = 0; m < emails.length; m++) {
 			if (emails[m].value && emails[m].value.indexOf('@') === -1) {
-				return 'E-mailová adresa nemá platný tvar.';
+				return t('email_invalid');
 			}
 		}
 		var phones = form.querySelectorAll('input[type="tel"]');
 		for (var t = 0; t < phones.length; t++) {
 			var digits = phones[t].value.replace(/[\s\-().]/g, '');
 			if (digits && !/^\+?\d{9,15}$/.test(digits)) {
-				return 'Telefonní číslo nemá platný tvar.';
+				return t('phone_invalid');
 			}
 		}
 
@@ -269,7 +315,7 @@
 				list.innerHTML = '';
 				var loading = document.createElement('div');
 				loading.className = 'wkf-suggest-loading';
-				loading.textContent = 'Hledám…';
+				loading.textContent = t('searching');
 				list.appendChild(loading);
 				list.hidden = false;
 				input.setAttribute('aria-expanded', 'true');
@@ -295,7 +341,7 @@
 						title.textContent = item.nazev || '';
 						var meta = document.createElement('span');
 						meta.className = 'wkf-suggest-meta';
-						meta.textContent = 'IČO ' + (item.ico || '') + (item.adresa ? ' · ' + item.adresa : '');
+						meta.textContent = t('company_id') + ' ' + (item.ico || '') + (item.adresa ? ' · ' + item.adresa : '');
 						option.appendChild(title);
 						option.appendChild(meta);
 					}
@@ -624,9 +670,9 @@
 			var total = list.length;
 			var n = index + 1;
 			if (progress.getAttribute('data-wkf-progress') === 'bar') {
-				var html = '<ol class="wkf-progress-steps" aria-label="Postup formulářem">';
+				var html = '<ol class="wkf-progress-steps" aria-label="' + t('progress_label').replace(/"/g, '&quot;') + '">';
 				list.forEach(function (s, i) {
-					html += '<li' + (i === index ? ' aria-current="step" class="is-current"' : (i < index ? ' class="is-done"' : '')) + '><span class="wkf-visually-hidden">' + (i === index ? 'Aktuální krok: ' : '') + '</span>' + (i + 1) + '. ' + s.getAttribute('data-wkf-step-title').replace(/</g, '&lt;') + '</li>';
+					html += '<li' + (i === index ? ' aria-current="step" class="is-current"' : (i < index ? ' class="is-done"' : '')) + '><span class="wkf-visually-hidden">' + (i === index ? t('current_step') : '') + '</span>' + (i + 1) + '. ' + s.getAttribute('data-wkf-step-title').replace(/</g, '&lt;') + '</li>';
 				});
 				progress.innerHTML = html + '</ol>';
 			} else {
@@ -659,7 +705,7 @@
 				el.setAttribute('aria-describedby', errId);
 			}
 			if (errorsBox) {
-				errorsBox.innerHTML = '<p><strong>Před pokračováním prosím opravte:</strong></p><ul><li>' + (el ? '<a href="#' + el.id + '">' : '') + message.replace(/</g, '&lt;') + (el ? '</a>' : '') + '</li></ul>';
+				errorsBox.innerHTML = '<p><strong>' + t('fix_before').replace(/</g, '&lt;') + '</strong></p><ul><li>' + (el ? '<a href="#' + el.id + '">' : '') + message.replace(/</g, '&lt;') + (el ? '</a>' : '') + '</li></ul>';
 				errorsBox.hidden = false;
 				errorsBox.focus();
 				errorsBox.querySelector('a') && errorsBox.querySelector('a').addEventListener('click', function (ev) {
@@ -821,7 +867,7 @@
 			var originalText = button ? button.textContent : '';
 			if (button) {
 				button.disabled = true;
-				button.textContent = 'Odesílám…';
+				button.textContent = t('sending');
 			}
 
 			var data = new FormData(form);
@@ -844,7 +890,7 @@
 						}
 						if (json.data && json.data.summary) {
 							form.innerHTML = '<div class="wkf-message wkf-success" role="alert">'
-								+ ((json.data && json.data.message) || 'Děkujeme, formulář byl úspěšně odeslán.')
+								+ ((json.data && json.data.message) || t('thanks'))
 								+ '</div>' + json.data.summary;
 							form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 							return;
@@ -860,18 +906,18 @@
 						showMessage(form, '', 'success');
 						var okBox = form.querySelector('[data-wkf-message]');
 						if (okBox) {
-							okBox.innerHTML = (json.data && json.data.message) || 'Děkujeme, formulář byl úspěšně odeslán.';
+							okBox.innerHTML = (json.data && json.data.message) || t('thanks');
 							okBox.className = 'wkf-message wkf-message-success';
 						}
 					} else {
 						if (window.turnstile) {
 							window.turnstile.reset();
 						}
-						showMessage(form, (json && json.data && json.data.message) || 'Odeslání se nezdařilo. Zkuste to prosím znovu.', 'error');
+						showMessage(form, (json && json.data && json.data.message) || t('send_failed'), 'error');
 					}
 				})
 				.catch(function () {
-					showMessage(form, 'Odeslání se nezdařilo. Zkontrolujte prosím připojení a zkuste to znovu.', 'error');
+					showMessage(form, t('send_offline'), 'error');
 				})
 				.finally(function () {
 					if (button) {
